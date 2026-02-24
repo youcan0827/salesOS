@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>SalesOS - {{ today }}</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "▶ "; font-size: 0.7em; color: #9ca3af; }
+  details[open] > summary::before { content: "▼ "; }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-3xl mx-auto py-8 px-4">
+  <div class="flex justify-between items-center mb-6">
+    <h1 class="text-2xl font-bold text-gray-800">SalesOS <span class="text-gray-500 text-lg">{{ today }}</span></h1>
+    <a href="/days" class="text-blue-500 hover:underline text-sm">履歴一覧 →</a>
+  </div>
+
+  <!-- モードタブ -->
+  <div class="flex mb-4 border-b">
+    <button id="tab-work" onclick="switchTab('work')"
+            class="px-6 py-2 font-bold text-sm border-b-2 border-blue-600 text-blue-600">
+      仕事中 (Work Mode)
+    </button>
+    <button id="tab-review" onclick="switchTab('review')"
+            class="px-6 py-2 font-bold text-sm text-gray-500 hover:text-gray-700">
+      仕事後 (Review Mode)
+    </button>
+  </div>
+
+  <!-- Work Mode -->
+  <div id="pane-work" class="space-y-6">
+
+    <!-- 今日の目標 -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">🎯 今日の目標（最大3つ）</h2>
+      <div class="space-y-2">
+        {% for i in range(3) %}
+        <input name="goal{{ i }}" type="text" placeholder="目標{{ i+1 }}"
+               value="{{ work.get('goals', [])[i].get('text', '') if i < (work.get('goals', []) | length) else '' }}"
+               class="w-full border rounded px-3 py-2 text-sm">
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- タスク -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">✅ タスク</h2>
+      <div id="tasks-container" class="space-y-2">
+        {% for task in work.get('tasks', []) %}
+        <div class="task-row flex items-center gap-2" data-id="{{ task.get('id', '') }}">
+          <select name="task_status" class="border rounded px-2 py-1 text-xs">
+            <option value="todo" {% if task.get('status') == 'todo' %}selected{% endif %}>todo</option>
+            <option value="doing" {% if task.get('status') == 'doing' %}selected{% endif %}>doing</option>
+            <option value="done" {% if task.get('status') == 'done' %}selected{% endif %}>done</option>
+          </select>
+          <input type="text" name="task_title" value="{{ task.get('title', '') }}" placeholder="タスク"
+                 class="flex-1 border rounded px-2 py-1 text-sm">
+          <button type="button" onclick="this.closest('.task-row').remove()" class="text-red-400 hover:text-red-600 text-xs">✕</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" onclick="addTask()" class="mt-2 text-sm text-blue-500 hover:underline">+ タスクを追加</button>
+    </div>
+
+    <!-- タスクメモ -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">📝 タスクメモ</h2>
+      <div id="memos-container" class="space-y-3">
+        {% for memo in work.get('task_memos', []) %}
+        <div class="task-memo-row border rounded p-3 space-y-2" data-id="{{ memo.get('id', '') }}">
+          <div class="flex items-center gap-2">
+            <input name="memo_title" value="{{ memo.get('title', '') }}" placeholder="メモタイトル"
+                   class="flex-1 border rounded px-2 py-1 text-sm font-medium">
+            <button type="button" onclick="this.closest('.task-memo-row').remove()" class="text-red-400 text-xs hover:text-red-600">✕</button>
+          </div>
+          <details class="pl-2">
+            <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">前提</summary>
+            <div class="grid gap-1 mt-1 pl-3">
+              <input name="premise_background" value="{{ memo.get('premise', {}).get('background', '') }}" placeholder="背景" class="w-full border rounded px-2 py-1 text-xs">
+              <input name="premise_purpose" value="{{ memo.get('premise', {}).get('purpose', '') }}" placeholder="目的" class="w-full border rounded px-2 py-1 text-xs">
+              <input name="premise_stakeholders" value="{{ memo.get('premise', {}).get('stakeholders', '') }}" placeholder="関係者" class="w-full border rounded px-2 py-1 text-xs">
+              <input name="premise_constraints" value="{{ memo.get('premise', {}).get('constraints', '') }}" placeholder="制約" class="w-full border rounded px-2 py-1 text-xs">
+            </div>
+          </details>
+          <details class="pl-2">
+            <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">業務</summary>
+            <div class="grid gap-1 mt-1 pl-3">
+              <input name="work_what" value="{{ memo.get('work', {}).get('what', '') }}" placeholder="やること" class="w-full border rounded px-2 py-1 text-xs">
+              <input name="work_deliverable" value="{{ memo.get('work', {}).get('deliverable', '') }}" placeholder="成果物" class="w-full border rounded px-2 py-1 text-xs">
+              <input name="work_done" value="{{ memo.get('work', {}).get('done_definition', '') }}" placeholder="完了定義" class="w-full border rounded px-2 py-1 text-xs">
+            </div>
+          </details>
+          <details class="pl-2">
+            <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">ステップ</summary>
+            <div class="grid gap-1 mt-1 pl-3">
+              {% for j in range(3) %}
+              <div class="flex items-center gap-1">
+                <span class="text-xs text-gray-400 w-4">{{ j+1 }}.</span>
+                <input name="step_text" value="{{ memo.get('steps', [])[j] if j < (memo.get('steps', []) | length) else '' }}" placeholder="ステップ{{ j+1 }}" class="flex-1 border rounded px-2 py-1 text-xs">
+              </div>
+              {% endfor %}
+            </div>
+          </details>
+          <details class="pl-2">
+            <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">納期</summary>
+            <div class="grid gap-1 mt-1 pl-3">
+              <div class="flex items-center gap-2">
+                <label class="text-xs text-gray-400 w-16">期限</label>
+                <input name="deadline_due" type="date" value="{{ memo.get('deadline', {}).get('due_date', '') }}" class="flex-1 border rounded px-2 py-1 text-xs">
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-xs text-gray-400 w-16">中間期限</label>
+                <input name="deadline_mid" type="date" value="{{ memo.get('deadline', {}).get('mid_date', '') }}" class="flex-1 border rounded px-2 py-1 text-xs">
+              </div>
+              <input name="deadline_buffer" value="{{ memo.get('deadline', {}).get('buffer_note', '') }}" placeholder="バッファメモ" class="w-full border rounded px-2 py-1 text-xs">
+            </div>
+          </details>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" onclick="addMemo()" class="mt-2 text-sm text-blue-500 hover:underline">+ タスクメモを追加</button>
+    </div>
+
+  </div>
+
+  <!-- Review Mode -->
+  <div id="pane-review" class="space-y-6 hidden">
+
+    <!-- 活動ログ -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">📝 活動ログ</h2>
+      <textarea name="log_text" rows="5" placeholder="今日やったことを自由に記述..."
+                class="w-full border rounded px-3 py-2 text-sm">{{ review.get('activity_log', []) | map(attribute='text') | join('\n') }}</textarea>
+    </div>
+
+    <!-- 詰まったこと -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">⚠️ 詰まったこと</h2>
+      <div id="blockers-container" class="space-y-3">
+        {% for b in review.get('blockers', []) %}
+        <div class="blocker-row border rounded p-3 space-y-2" data-id="{{ b.get('id', '') }}">
+          <input type="text" name="blocker_problem" value="{{ b.get('problem', '') }}" placeholder="詰まった内容"
+                 class="w-full border rounded px-2 py-1 text-sm">
+          <input type="text" name="blocker_cause" value="{{ b.get('cause', '') }}" placeholder="原因"
+                 class="w-full border rounded px-2 py-1 text-sm">
+          <input type="text" name="blocker_next" value="{{ b.get('next_action', '') }}" placeholder="次回の具体策"
+                 class="w-full border rounded px-2 py-1 text-sm">
+          <button type="button" onclick="this.closest('.blocker-row').remove()" class="text-red-400 text-xs hover:text-red-600">削除</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" onclick="addBlocker()" class="mt-2 text-sm text-blue-500 hover:underline">+ 追加</button>
+    </div>
+
+    <!-- 数値メトリクス -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">📈 数値メトリクス</h2>
+      {% set metrics = review.get('metrics', {}) %}
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <div>
+          <label class="text-xs text-gray-500">集中時間（分）</label>
+          <input name="focus_minutes" type="number" value="{{ metrics.get('focus_minutes', 0) }}" min="0"
+                 class="w-full border rounded px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-gray-500">完了タスク数</label>
+          <input name="completed_tasks" type="number" value="{{ metrics.get('completed_tasks', 0) }}" min="0"
+                 class="w-full border rounded px-3 py-2 text-sm">
+        </div>
+      </div>
+      {% set custom = metrics.get('custom', []) %}
+      {% if not custom %}
+        {% set custom = [
+          {"key": "架電数", "value": 0},
+          {"key": "商談数", "value": 0},
+          {"key": "提案数", "value": 0},
+          {"key": "メール数", "value": 0}
+        ] %}
+      {% endif %}
+      <div id="custom-metrics" class="space-y-2">
+        {% for c in custom %}
+        <div class="custom-metric-row flex gap-2">
+          <input type="text" name="metric_key" value="{{ c.key }}" placeholder="KPI名"
+                 class="flex-1 border rounded px-2 py-1 text-sm">
+          <input type="number" name="metric_value" value="{{ c.value }}" min="0"
+                 class="w-24 border rounded px-2 py-1 text-sm">
+          <button type="button" onclick="this.closest('.custom-metric-row').remove()" class="text-red-400 text-xs">✕</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" onclick="addMetric()" class="mt-2 text-sm text-blue-500 hover:underline">+ KPI追加</button>
+    </div>
+
+    <!-- 案件メモ -->
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="font-bold text-gray-700 mb-3">💼 案件メモ</h2>
+      <textarea name="deals_text" rows="3" placeholder="案件メモ（1行1件）..."
+                class="w-full border rounded px-3 py-2 text-sm">{{ review.get('deals', []) | map(attribute='text') | join('\n') }}</textarea>
+    </div>
+
+  </div>
+
+  <!-- ボタン -->
+  <div class="flex gap-3 mt-6">
+    <button type="button" onclick="saveDay()"
+            class="flex-1 bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700">
+      💾 保存
+    </button>
+    <button type="button" onclick="reflectDay()"
+            class="flex-1 bg-purple-600 text-white py-3 rounded-lg font-bold hover:bg-purple-700">
+      🤖 AI内省
+    </button>
+  </div>
+  <div id="save-result" class="mt-2"></div>
+  <div id="reflect-result" class="mt-6">
+    {% if ai_output.get('summary') %}
+    <div class="bg-white rounded-lg shadow p-5 space-y-4">
+      <h2 class="text-lg font-bold text-purple-700">🤖 AI内省結果（保存済み）</h2>
+      <p class="text-gray-800">{{ ai_output.summary }}</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- コマンドエリア -->
+  <div class="bg-white rounded-lg shadow p-4 mt-6">
+    <h2 class="font-bold text-gray-700 mb-3">⌨️ コマンド</h2>
+    <div class="flex gap-2 mb-3">
+      <select id="cmd-type" class="border rounded px-3 py-2 text-sm">
+        <option value="ask">/ask - 質問</option>
+        <option value="report">/report - 上司報告文</option>
+        <option value="plan">/plan - 明日の計画</option>
+      </select>
+    </div>
+    <textarea id="cmd-input" rows="3" placeholder="質問・コンテキストを入力..."
+              class="w-full border rounded px-3 py-2 text-sm mb-2"></textarea>
+    <button onclick="runCommand()"
+            class="bg-gray-700 text-white px-4 py-2 rounded text-sm hover:bg-gray-800">実行</button>
+    <div id="command-result" class="mt-3"></div>
+  </div>
+</div>
+
+<script>
+const TODAY = "{{ today }}";
+let taskCount = {{ work.get('tasks', []) | length }};
+let memoCount = {{ work.get('task_memos', []) | length }};
+let blockerCount = {{ review.get('blockers', []) | length }};
+
+function switchTab(mode) {
+  document.getElementById('pane-work').classList.toggle('hidden', mode !== 'work');
+  document.getElementById('pane-review').classList.toggle('hidden', mode !== 'review');
+  document.getElementById('tab-work').className = mode === 'work'
+    ? 'px-6 py-2 font-bold text-sm border-b-2 border-blue-600 text-blue-600'
+    : 'px-6 py-2 font-bold text-sm text-gray-500 hover:text-gray-700';
+  document.getElementById('tab-review').className = mode === 'review'
+    ? 'px-6 py-2 font-bold text-sm border-b-2 border-blue-600 text-blue-600'
+    : 'px-6 py-2 font-bold text-sm text-gray-500 hover:text-gray-700';
+}
+
+function addTask() {
+  taskCount++;
+  const div = document.createElement('div');
+  div.className = 'task-row flex items-center gap-2';
+  div.dataset.id = `t${taskCount}`;
+  div.innerHTML = `<select name="task_status" class="border rounded px-2 py-1 text-xs">
+    <option value="todo">todo</option><option value="doing">doing</option><option value="done">done</option>
+  </select>
+  <input type="text" name="task_title" placeholder="タスク" class="flex-1 border rounded px-2 py-1 text-sm">
+  <button type="button" onclick="this.closest('.task-row').remove()" class="text-red-400 hover:text-red-600 text-xs">✕</button>`;
+  document.getElementById('tasks-container').appendChild(div);
+}
+
+function addMemo() {
+  memoCount++;
+  const div = document.createElement('div');
+  div.className = 'task-memo-row border rounded p-3 space-y-2';
+  div.dataset.id = `m${memoCount}`;
+  div.innerHTML = `
+    <div class="flex items-center gap-2">
+      <input name="memo_title" placeholder="メモタイトル" class="flex-1 border rounded px-2 py-1 text-sm font-medium">
+      <button type="button" onclick="this.closest('.task-memo-row').remove()" class="text-red-400 text-xs hover:text-red-600">✕</button>
+    </div>
+    <details class="pl-2">
+      <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">前提</summary>
+      <div class="grid gap-1 mt-1 pl-3">
+        <input name="premise_background" placeholder="背景" class="w-full border rounded px-2 py-1 text-xs">
+        <input name="premise_purpose" placeholder="目的" class="w-full border rounded px-2 py-1 text-xs">
+        <input name="premise_stakeholders" placeholder="関係者" class="w-full border rounded px-2 py-1 text-xs">
+        <input name="premise_constraints" placeholder="制約" class="w-full border rounded px-2 py-1 text-xs">
+      </div>
+    </details>
+    <details class="pl-2">
+      <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">業務</summary>
+      <div class="grid gap-1 mt-1 pl-3">
+        <input name="work_what" placeholder="やること" class="w-full border rounded px-2 py-1 text-xs">
+        <input name="work_deliverable" placeholder="成果物" class="w-full border rounded px-2 py-1 text-xs">
+        <input name="work_done" placeholder="完了定義" class="w-full border rounded px-2 py-1 text-xs">
+      </div>
+    </details>
+    <details class="pl-2">
+      <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">ステップ</summary>
+      <div class="grid gap-1 mt-1 pl-3">
+        ${[1,2,3].map(n => `<div class="flex items-center gap-1"><span class="text-xs text-gray-400 w-4">${n}.</span><input name="step_text" placeholder="ステップ${n}" class="flex-1 border rounded px-2 py-1 text-xs"></div>`).join('')}
+      </div>
+    </details>
+    <details class="pl-2">
+      <summary class="cursor-pointer text-sm text-gray-600 font-medium py-1">納期</summary>
+      <div class="grid gap-1 mt-1 pl-3">
+        <div class="flex items-center gap-2"><label class="text-xs text-gray-400 w-16">期限</label><input name="deadline_due" type="date" class="flex-1 border rounded px-2 py-1 text-xs"></div>
+        <div class="flex items-center gap-2"><label class="text-xs text-gray-400 w-16">中間期限</label><input name="deadline_mid" type="date" class="flex-1 border rounded px-2 py-1 text-xs"></div>
+        <input name="deadline_buffer" placeholder="バッファメモ" class="w-full border rounded px-2 py-1 text-xs">
+      </div>
+    </details>`;
+  document.getElementById('memos-container').appendChild(div);
+}
+
+function addBlocker() {
+  blockerCount++;
+  const div = document.createElement('div');
+  div.className = 'blocker-row border rounded p-3 space-y-2';
+  div.dataset.id = `b${blockerCount}`;
+  div.innerHTML = `<input type="text" name="blocker_problem" placeholder="詰まった内容" class="w-full border rounded px-2 py-1 text-sm">
+  <input type="text" name="blocker_cause" placeholder="原因" class="w-full border rounded px-2 py-1 text-sm">
+  <input type="text" name="blocker_next" placeholder="次回の具体策" class="w-full border rounded px-2 py-1 text-sm">
+  <button type="button" onclick="this.closest('.blocker-row').remove()" class="text-red-400 text-xs hover:text-red-600">削除</button>`;
+  document.getElementById('blockers-container').appendChild(div);
+}
+
+function addMetric() {
+  const div = document.createElement('div');
+  div.className = 'custom-metric-row flex gap-2';
+  div.innerHTML = `<input type="text" name="metric_key" placeholder="KPI名" class="flex-1 border rounded px-2 py-1 text-sm">
+  <input type="number" name="metric_value" value="0" min="0" class="w-24 border rounded px-2 py-1 text-sm">
+  <button type="button" onclick="this.closest('.custom-metric-row').remove()" class="text-red-400 text-xs">✕</button>`;
+  document.getElementById('custom-metrics').appendChild(div);
+}
+
+function collectData() {
+  const goals = [0,1,2].map(i => document.querySelector(`[name=goal${i}]`).value).filter(Boolean);
+  const tasks = [...document.querySelectorAll('.task-row')].map((row, i) => ({
+    id: row.dataset.id || `t${i+1}`,
+    title: row.querySelector('[name=task_title]').value,
+    status: row.querySelector('[name=task_status]').value,
+    order: i + 1
+  })).filter(t => t.title);
+  const task_memos = [...document.querySelectorAll('.task-memo-row')].map((memo, i) => ({
+    id: memo.dataset.id || `m${i+1}`,
+    title: memo.querySelector('[name=memo_title]').value,
+    premise: {
+      background: memo.querySelector('[name=premise_background]').value,
+      purpose: memo.querySelector('[name=premise_purpose]').value,
+      stakeholders: memo.querySelector('[name=premise_stakeholders]').value,
+      constraints: memo.querySelector('[name=premise_constraints]').value,
+    },
+    work: {
+      what: memo.querySelector('[name=work_what]').value,
+      deliverable: memo.querySelector('[name=work_deliverable]').value,
+      done_definition: memo.querySelector('[name=work_done]').value,
+    },
+    steps: [...memo.querySelectorAll('[name=step_text]')].map(s => s.value),
+    deadline: {
+      due_date: memo.querySelector('[name=deadline_due]').value,
+      mid_date: memo.querySelector('[name=deadline_mid]').value,
+      buffer_note: memo.querySelector('[name=deadline_buffer]').value,
+    }
+  })).filter(m => m.title);
+  const blockers = [...document.querySelectorAll('.blocker-row')].map((row, i) => ({
+    id: row.dataset.id || `b${i+1}`,
+    problem: row.querySelector('[name=blocker_problem]').value,
+    cause: row.querySelector('[name=blocker_cause]').value,
+    next_action: row.querySelector('[name=blocker_next]').value
+  })).filter(b => b.problem);
+  const custom = [...document.querySelectorAll('.custom-metric-row')].map(row => ({
+    key: row.querySelector('[name=metric_key]').value,
+    value: +row.querySelector('[name=metric_value]').value || 0
+  })).filter(c => c.key);
+  return {
+    goals,
+    log_text: document.querySelector('[name=log_text]').value,
+    blockers,
+    tasks,
+    task_memos,
+    metrics: {
+      focus_minutes: +document.querySelector('[name=focus_minutes]').value || 0,
+      completed_tasks: +document.querySelector('[name=completed_tasks]').value || 0,
+      messages_count: 0,
+      meetings_count: 0,
+      custom
+    },
+    deals: document.querySelector('[name=deals_text]').value.split('\n').filter(Boolean)
+  };
+}
+
+async function saveDay() {
+  const res = await fetch(`/days/${TODAY}/save`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(collectData())
+  });
+  document.getElementById('save-result').innerHTML = await res.text();
+}
+
+async function reflectDay() {
+  document.getElementById('reflect-result').innerHTML = '<p class="text-gray-500 animate-pulse">AI内省中...</p>';
+  const res = await fetch(`/days/${TODAY}/reflect`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({date: TODAY})
+  });
+  document.getElementById('reflect-result').innerHTML = await res.text();
+}
+
+async function runCommand() {
+  const type = document.getElementById('cmd-type').value;
+  const input = document.getElementById('cmd-input').value;
+  document.getElementById('command-result').innerHTML = '<p class="text-gray-500 animate-pulse">実行中...</p>';
+  const res = await fetch('/commands/run', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({command_type: type, context: {question: input, input}})
+  });
+  const data = await res.json();
+  document.getElementById('command-result').innerHTML =
+    `<div class="bg-gray-50 rounded p-3 text-sm whitespace-pre-wrap">${data.output}</div>`;
+}
+</script>
+</body>
+</html>

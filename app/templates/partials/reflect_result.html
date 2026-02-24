@@ -1,0 +1,46 @@
+<div class="bg-white rounded-lg shadow p-5 space-y-4">
+  <h2 class="text-lg font-bold text-purple-700">🤖 AI内省結果</h2>
+
+  <div>
+    <h3 class="font-bold text-gray-700 text-sm mb-1">📌 今日の要約</h3>
+    <p class="text-gray-800">{{ ai.summary }}</p>
+  </div>
+
+  <div>
+    <h3 class="font-bold text-green-700 text-sm mb-1">✅ 良かった点</h3>
+    <ul class="list-disc list-inside space-y-1 text-sm">
+      {% for w in ai.wins %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+  </div>
+
+  <div>
+    <h3 class="font-bold text-red-700 text-sm mb-1">🔧 改善点（原因＋明日の具体策）</h3>
+    <ul class="space-y-2 text-sm">
+      {% for i in ai.improvements %}
+      <li class="border-l-2 border-red-200 pl-3">
+        <p class="font-medium text-gray-800">{{ i.issue }}</p>
+        <p class="text-gray-500">原因: {{ i.cause }}</p>
+        <p class="text-green-700">明日: {{ i.action_tomorrow }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div>
+    <h3 class="font-bold text-blue-700 text-sm mb-1">🎯 明日のTop3</h3>
+    <ol class="list-decimal list-inside space-y-1 text-sm font-medium">
+      {% for t in ai.tomorrow_top3 %}<li>{{ t }}</li>{% endfor %}
+    </ol>
+  </div>
+
+  <div class="grid grid-cols-1 gap-3">
+    <div>
+      <h3 class="font-bold text-gray-700 text-sm mb-1">💬 上司報告（Slack）</h3>
+      <pre class="bg-gray-50 rounded p-3 text-xs whitespace-pre-wrap">{{ ai.manager_report_slack }}</pre>
+    </div>
+    <div>
+      <h3 class="font-bold text-gray-700 text-sm mb-1">📧 上司報告（Email）</h3>
+      <pre class="bg-gray-50 rounded p-3 text-xs whitespace-pre-wrap">{{ ai.manager_report_email }}</pre>
+    </div>
+  </div>
+</div>
